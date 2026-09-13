@@ -49,7 +49,7 @@
 
 <div align="center">
 
-https://github.com/user-attachments/assets/coinnova-walkthrough-demo
+https://github.com/user-attachments/assets/b7a81232-e30f-4788-bd84-985d7d019fd0
 
 <br/>
 
