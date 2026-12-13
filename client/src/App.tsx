@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useEffect } from "react";
 import { useDemo } from "@/store/demo";
 import { useCurrencyStore } from "@/store/currencyStore";
-import { isAuthenticated } from "@/lib/api";
+import { getApiBase, isAuthenticated } from "@/lib/api";
 import Landing from "./pages/Landing";
 import { Login, Register, Forgot, Reset } from "./pages/Auth";
 import GoogleAuthCallback from "./pages/auth/GoogleAuthCallback";
@@ -45,6 +45,9 @@ function AuthInitializer() {
   useEffect(() => {
     // Reset client-side demo mode every time the website is opened/refreshed
     resetDemo();
+
+    // Non-blocking pre-warm ping so sleeping free-tier backends wake immediately on page visit
+    fetch(`${getApiBase()}/health`, { method: "GET", cache: "no-store" }).catch(() => {});
     
     // Initial rate fetch
     updateRate();
