@@ -790,6 +790,20 @@ CoinNova implements a defense-in-depth security model:
 
 ---
 
+## 📚 Documentation Index
+
+| Document | Description |
+|---|---|
+| [LICENSE](./LICENSE) | MIT License — standard open-source license for the project |
+| [docs/PRD.md](./docs/PRD.md) | Product Requirements — vision, scope, user stories, acceptance criteria, flowcharts |
+| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | High-Level & Low-Level Design — system architecture, sequence diagrams, ERD, mini-ADRs |
+| [docs/API.md](./docs/API.md) | Complete REST API Reference — all endpoints with schemas, responses, error codes |
+| [docs/SECURITY.md](./docs/SECURITY.md) | Security Architecture — auth, PIN vault, RBAC matrix, threat model, responsible disclosure |
+| [docs/TESTING.md](./docs/TESTING.md) | Test Plan & Edge Cases — testing strategy, edge-case matrix, how to run tests |
+| [CHANGELOG.md](./CHANGELOG.md) | Version history — `[1.0.0]` production feature set + `[Unreleased]` roadmap items |
+
+---
+
 ## 👤 Author & Contact
 
 ### **Aniket Meshram**
