@@ -33,6 +33,11 @@ Thumbs.db
 
 # Test / coverage
 coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+newman/
 
 # Temporary files
 *.tmp

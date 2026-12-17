@@ -1,0 +1,191 @@
+name: CoinNova CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "LICENSE"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Target Backend API URL for Newman & Playwright API checks"
+        required: false
+        default: "https://coinnova-trading.onrender.com"
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.BACKEND_API_URL || 'https://coinnova-trading.onrender.com' }}
+
+jobs:
+  build-and-unit-tests:
+    name: 1. Build & Unit Tests (Vitest + TSC)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+
+      - name: Install client & server dependencies
+        run: |
+          npm --prefix client ci
+          npm --prefix server ci
+
+      - name: Run frontend unit & component tests (Vitest)
+        run: npm --prefix client run test
+
+      - name: Build frontend production bundle
+        env:
+          VITE_API_URL: ${{ env.API_BASE_URL }}
+        run: npm --prefix client run build
+
+      - name: Type-check & build Express backend
+        run: npm --prefix server run build
+
+      - name: Upload built frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 3
+
+  api-regression-newman:
+    name: 2. API Regression (Postman / Newman)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+
+      - name: Install root test dependencies (Newman)
+        run: npm ci
+
+      - name: Wait for backend /health readiness
+        run: |
+          curl -fsS --retry 4 --retry-delay 10 --max-time 60 "${{ env.API_BASE_URL }}/health"
+
+      - name: Run Postman Smoke & Negative Security Suite via Newman
+        run: |
+          mkdir -p newman
+          npx newman run postman/CoinNova.postman_collection.json \
+            -e postman/CoinNova.Production.postman_environment.json \
+            --env-var "baseUrl=${{ env.API_BASE_URL }}" \
+            --folder "00. Health & Setup" \
+            --folder "04. Coins & Market Data" \
+            --reporters cli,junit \
+            --reporter-junit-export newman/newman-report.xml
+
+      - name: Upload Newman API test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-api-report
+          path: newman/
+          retention-days: 14
+
+  playwright-e2e:
+    name: 3. Playwright E2E & Contract Suite
+    runs-on: ubuntu-latest
+    needs: build-and-unit-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+
+      - name: Install root & client dependencies
+        run: |
+          npm ci
+          npm --prefix client ci
+
+      - name: Download built frontend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E & API Contract Tests
+        env:
+          CI: "true"
+          API_BASE_URL: ${{ env.API_BASE_URL }}
+        run: npx playwright test
+
+      - name: Upload Playwright HTML Report & Failure Traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-and-traces
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  cd-deploy-gate:
+    name: 4. CD Quality Gate & Deployment
+    runs-on: ubuntu-latest
+    needs: [build-and-unit-tests, api-regression-newman, playwright-e2e]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    steps:
+      - name: Trigger Optional Production Deploy Hooks
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          CLOUDFLARE_DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK" ]; then
+            echo "Triggering Render deploy hook..."
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+          else
+            echo "RENDER_DEPLOY_HOOK secret not configured — skipping hook (Render auto-deploys from main)."
+          fi
+          if [ -n "$CLOUDFLARE_DEPLOY_HOOK" ]; then
+            echo "Triggering Cloudflare Pages deploy hook..."
+            curl -fsS -X POST "$CLOUDFLARE_DEPLOY_HOOK"
+          else
+            echo "CLOUDFLARE_DEPLOY_HOOK secret not configured — skipping hook (Cloudflare Pages auto-deploys from main)."
+          fi
+
+      - name: Publish CI/CD Quality Gate Summary
+        run: |
+          {
+            echo "## CoinNova CI/CD Quality Gate — PASSED"
+            echo ""
+            echo "| Stage | Tool | Status |"
+            echo "|---|---|---|"
+            echo "| 1. Unit Tests & Builds | Vitest + Vite + TSC | Passed |"
+            echo "| 2. API Regression | Postman / Newman | Passed |"
+            echo "| 3. Browser E2E & API Contracts | Playwright (Chromium) | Passed |"
+            echo "| 4. Deployment Gate | GitHub Actions CD | Approved for Production |"
+            echo ""
+            echo "- **Target Backend API:** \`${{ env.API_BASE_URL }}\`"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

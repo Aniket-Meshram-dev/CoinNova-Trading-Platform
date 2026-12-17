@@ -74,6 +74,24 @@ npm run test:watch   # runs vitest in watch mode
 npm run test -- --coverage  # runs with coverage report
 ```
 
+### Playwright E2E & API Contract Suite (from project root)
+
+```bash
+npm install               # installs @playwright/test and newman
+npm run test:e2e          # runs all 11 Chromium E2E & API contract tests (HTML + JUnit reports)
+npm run test:e2e:headed   # watch tests run live in browser
+npm run test:e2e:ui       # interactive Playwright UI mode
+npm run test:e2e:report   # open HTML report with traces & screenshots
+npm run test:api          # runs Postman collection via Newman against production API
+npm run test:ci           # runs Vitest + Newman + Playwright sequentially
+```
+
+### CI/CD Pipeline (`.github/workflows/ci-cd.yml`)
+- **Job 1 (`build-and-unit-tests`)**: Runs Vitest unit tests, builds `client/`, and type-checks/builds `server/`.
+- **Job 2 (`api-regression-newman`)**: Wakes backend `/health`, runs Postman collection via Newman, and uploads JUnit XML artifact.
+- **Job 3 (`playwright-e2e`)**: Downloads built `client/dist`, runs Playwright Chromium E2E + API contract suite, and uploads HTML report + failure traces/videos.
+- **Job 4 (`cd-deploy-gate`)**: Quality gate requiring all 3 test jobs to pass on `main` before approving deployment.
+
 ### Backend
 
 **No automated backend tests exist.** The following manual verification steps are recommended:
@@ -97,7 +115,7 @@ npm run dev          # starts backend at http://localhost:3001
 - **Razorpay client-side verification** not testable without server-side webhook
 - **TOTP 2FA** referenced in schema but no logic; no tests
 - **CORS misconfiguration** risk if `CORS_ORIGIN` left as `*`
-- **No E2E test suite** (Playwright configured but no test files)
+- **Playwright E2E suite implemented** (`tests/e2e/` using Page Object Model, 11 specs covering Demo Onboarding, Market/Limit Buy UI flows, Auth/403 Suspension guards, and Live API contract checks; automated via `.github/workflows/ci-cd.yml`)
 - **Deterministic behavioral engine outputs** not unit-tested; only integration-verified via code audit
 - **AI model fallback chain** not tested for error boundaries; only verified it doesn't crash on known inputs
 - **KYC tier limit enforcement** (`$500/day` for Tier 1) manually verified; no automated test covering edge cases (e.g., exactly at limit, just over limit, timezone edge)
